@@ -56,7 +56,6 @@ struct ArtistTile: View {
         VStack(spacing: 8) {
             ArtistArtwork(albumIDs: artist.albumIDsNewestFirst, artistID: artist.id)
                 .background { if needsProbe { Color.clear.frameProbe(probe) } }
-                .zoomSource(.artist(artist.id))
                 .keyboardHighlight(gridItem.highlighted, cornerRadius: 10)
                 .opacity(hero.isReturning(to: .artist(artist.id)) ? 0 : 1)
                 .background(ShapeShadow(shape: RoundedRectangle(cornerRadius: 10, style: .continuous),

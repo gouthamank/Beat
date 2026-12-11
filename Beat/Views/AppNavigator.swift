@@ -87,6 +87,10 @@ final class AppNavigator {
     @ObservationIgnored private var savedPaths: [SidebarItem: [Route]] = [:]
     /// Set while a sidebar switch swaps in another page's path, which isn't going back.
     @ObservationIgnored private var switchingPages = false
+    #if os(iOS)
+    /// Set while `goBack` pops an album or artist page without the system's slide.
+    @ObservationIgnored private var poppingInPlace = false
+    #endif
     /// For the album cover's flight back into its tile when an album page is popped.
     @ObservationIgnored weak var hero: HeroTransition?
     /// Each sidebar page's search text, kept while Beat runs.
@@ -223,6 +227,20 @@ final class AppNavigator {
 
     func goBack() {
         guard canGoBack else { return }
+        #if os(iOS)
+        switch path.last {
+        case .album?, .artist?:
+            guard !systemReducesMotion() else { break }
+            // In place rather than the system's slide, so the cover flies home into a tile that isn't moving.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            poppingInPlace = true
+            withTransaction(transaction) { _ = path.removeLast() }
+            poppingInPlace = false
+            return
+        default: break
+        }
+        #endif
         path.removeLast()
     }
 
@@ -264,6 +282,10 @@ final class AppNavigator {
         case .artist(let id)?: subject = .artist(id)
         default: return
         }
+        #if os(iOS)
+        // The system's slides (pushes, edge swipes) carry the page and tiles out from under a fade or flight.
+        guard poppingInPlace else { return }
+        #endif
         hero?.fadeBackdrop(subject)
         if !switchingPages, path.count < old.count, Array(old.prefix(path.count)) == path {
             hero?.returnFlight(subject)

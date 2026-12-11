@@ -677,8 +677,6 @@ private struct ListCellContent: View {
             }
                 .frame(width: 42, height: 42)
                 .background { if let probe, hovering || keepsProbe { Color.clear.frameProbe(probe) } }
-                // Rows that open a page (they carry a probe); genre rows don't.
-                .zoomSource(probe == nil ? nil : artistID.map(HeroSubject.artist) ?? albumID.map(HeroSubject.album))
                 .clipShape(round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 5)))
                 .opacity(hidesArt ? 0 : 1)
             VStack(alignment: .leading, spacing: 2) {

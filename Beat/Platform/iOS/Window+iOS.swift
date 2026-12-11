@@ -89,67 +89,6 @@ private struct SidebarDrawerOverlay<Sidebar: View>: ViewModifier {
     }
 }
 
-// MARK: Zoom transitions
-
-extension View {
-    /// Album and artist pages zoom out of the tile they're opened from and, with a swipe down, back into it: iOS 26's
-    /// zoom transition, which follows the finger. Beat's own cover flight (`HeroTransition`) is off here; it couldn't
-    /// follow a swipe. Set once around the navigation stack, so tiles and pages share one namespace.
-    func zoomTransitions() -> some View { modifier(ZoomNamespace()) }
-
-    /// A tile that a page zooms out of.
-    func zoomSource(_ subject: HeroSubject?) -> some View { modifier(ZoomSource(subject: subject)) }
-
-    /// A pushed page: album and artist pages zoom from their tile (or, opened from elsewhere, from the middle).
-    func zoomDestination(_ route: Route) -> some View { modifier(ZoomDestination(route: route)) }
-}
-
-extension EnvironmentValues {
-    @Entry var zoomNamespace: Namespace.ID?
-}
-
-private struct ZoomNamespace: ViewModifier {
-    @Namespace private var namespace
-
-    func body(content: Content) -> some View {
-        content.environment(\.zoomNamespace, namespace)
-    }
-}
-
-private struct ZoomSource: ViewModifier {
-    let subject: HeroSubject?
-    @Environment(\.zoomNamespace) private var namespace
-
-    func body(content: Content) -> some View {
-        if let subject, let namespace {
-            content.matchedTransitionSource(id: subject, in: namespace)
-        } else {
-            content
-        }
-    }
-}
-
-private struct ZoomDestination: ViewModifier {
-    let route: Route
-    @Environment(\.zoomNamespace) private var namespace
-
-    private var subject: HeroSubject? {
-        switch route {
-        case .album(let id): .album(id)
-        case .artist(let id): .artist(id)
-        default: nil
-        }
-    }
-
-    func body(content: Content) -> some View {
-        if let subject, let namespace {
-            content.navigationTransition(.zoom(sourceID: subject, in: namespace))
-        } else {
-            content
-        }
-    }
-}
-
 // MARK: Status bar
 
 extension View {

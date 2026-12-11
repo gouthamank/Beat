@@ -170,10 +170,11 @@ A few things are worth knowing about why it's shaped this way:
 - **Album and artist pages take their colours from the cover.** `CoverTint` works out the front page's palette and
   everything that follows the cover reads from it: the page, the sidebar, the now-playing bar and, on the Mac, the
   window's light or dark. Text colours are picked to stay readable on the cover's background.
-- **Covers fly between screens.** On the Mac, tapping a tile flies its cover into the album page's header and back
+- **Covers fly between screens.** Tapping a tile flies its cover into the album page's header and back
   again (`HeroTransition`). Views in separate columns can't share SwiftUI's matched geometry, so each tile carries a
   tiny probe that reports its position in the window (`FrameProbe`), and the flight is drawn in a layer over
-  everything. iPad and iPhone use iOS's own zoom transition instead, which can follow a swipe down.
+  everything. On iPad and iPhone the page appears in place for it, without the system's slide, and the page's own
+  back button pops in place so the cover can fly home; an edge swipe back is the system's slide, without a flight.
 - **Library ▸ Songs** groups every song by album under its album artist. On the Mac that's an AppKit table, since a
   SwiftUI list of ~3,000 album blocks was too slow; on iPad and iPhone, for now, a SwiftUI list. `SongsModel`
   filters, groups and lays out the rows (`AlbumSongsLayout`) in the background, so the main thread only swaps them in.
@@ -277,7 +278,7 @@ and each app compiles one of them:
 | File (in both folders) | What it provides |
 |---|---|
 | `Platform+*.swift` | Images and colours (`PlatformImage`, `PlatformColor`), opening links, the window background, where a page's search field goes and its subtitle (`SearchFieldPlacement.page`, `pageSubtitle`), small view helpers |
-| `Window+*.swift` | The window around `RootView`: light/dark handling, event monitors and Quick Open's title-bar dim (`titleBarDim`) on the Mac; phone layouts, the sidebar drawer, Settings as a sheet and zoom transitions on iOS |
+| `Window+*.swift` | The window around `RootView`: light/dark handling, event monitors and Quick Open's title-bar dim (`titleBarDim`) on the Mac; phone layouts, the sidebar drawer, Settings as a sheet on iOS |
 | `BeatApp+*.swift` | Start-up setup, menus, the Mac's Settings window and About panel |
 | `SettingsView+*.swift` | The Settings container (Mac tabs, iPad two columns, iPhone list) and settings-file import/export |
 | `ElementEditor+*.swift` | The element editor's layout |

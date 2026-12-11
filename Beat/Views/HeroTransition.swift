@@ -99,16 +99,7 @@ final class HeroTransition {
 
     static let headerCornerRadius: CGFloat = 12
 
-    /// Beat flies the art itself on the Mac. iPad and iPhone use the system's zoom transition (`zoomSource`), which
-    /// follows a swipe down back into the tile; a flight of Beat's own would run alongside it.
-    #if os(macOS)
-    static let flies = true
-    #else
-    static let flies = false
-    #endif
-
     func depart(_ subject: HeroSubject, from rect: CGRect) {
-        guard Self.flies else { return }
         flight = Flight(subject: subject, from: rect)
     }
 
@@ -128,7 +119,7 @@ final class HeroTransition {
     /// The page is leaving the front (popped, covered, or its sidebar page switched away): keep its colours
     /// on screen a moment longer and fade them. Called while the page still measures.
     func fadeBackdrop(_ subject: HeroSubject) {
-        guard Self.flies, let page, page.subject == subject, let albumID = page.albumID, let rect = page.probe.windowRect else { return }
+        guard let page, page.subject == subject, let albumID = page.albumID, let rect = page.probe.windowRect else { return }
         backdropFade = BackdropFade(albumID: albumID, rect: rect)
     }
 
@@ -171,12 +162,25 @@ final class HeroTransition {
               navigator: AppNavigator, reduceMotion: Bool, highlighting track: PersistentID? = nil) {
         sources[subject] = Tile(probe: probe, cornerRadius: cornerRadius)
         lastOpened = subject
-        if !reduceMotion, let rect = probe.windowRect { depart(subject, from: rect) }
-        switch subject {
-        case .album(let id):
-            if let track { navigator.openAlbum(id, highlighting: track) } else { navigator.openAlbum(id) }
-        case .artist(let id): navigator.openArtist(id)
+        let departure = reduceMotion ? nil : probe.windowRect
+        if let departure { depart(subject, from: departure) }
+        let push = {
+            switch subject {
+            case .album(let id):
+                if let track { navigator.openAlbum(id, highlighting: track) } else { navigator.openAlbum(id) }
+            case .artist(let id): navigator.openArtist(id)
+            }
         }
+        #if os(iOS)
+        if departure != nil {
+            // The page appears in place and fades in around the cover; a sliding page would move the cover's landing spot.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction, push)
+            return
+        }
+        #endif
+        push()
     }
 
     func open(_ albumID: PersistentID, from probe: FrameProbe, cornerRadius: CGFloat = 10,
@@ -187,8 +191,7 @@ final class HeroTransition {
     /// The page is being popped: fly its header art back to a tile. Called before the page is removed, so
     /// the header still measures.
     func returnFlight(_ subject: HeroSubject) {
-        guard Self.flies, !systemReducesMotion(),
-              let rect = targetRect(for: subject) else { return }
+        guard !systemReducesMotion(), let rect = targetRect(for: subject) else { return }
         flight = Flight(subject: subject, from: rect, direction: .close)
     }
 

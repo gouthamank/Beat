@@ -66,7 +66,6 @@ struct AlbumTile: View {
         VStack(alignment: .leading, spacing: 6) {
             ArtworkView(albumID: album.id, cornerRadius: 10)
                 .background { if needsProbe { Color.clear.frameProbe(probe) } }
-                .zoomSource(.album(album.id))
                 .keyboardHighlight(gridItem.highlighted, cornerRadius: 10)
                 .opacity(hero.isReturning(to: album.id) ? 0 : 1)
                 // Drawn from the outline: SwiftUI's `.shadow` was redrawn for every tile on every scrolled frame.

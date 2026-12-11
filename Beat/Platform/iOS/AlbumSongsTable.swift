@@ -54,7 +54,7 @@ struct AlbumSongsTable: View {
                             if compact {
                                 // A phone has no room for a cover column: the album is a small header over its songs.
                                 VStack(alignment: .leading, spacing: 8) {
-                                    albumHeader(group.album)
+                                    PhoneAlbumHeader(album: group.album, stores: stores)
                                     songs
                                 }
                                 .padding(.vertical, 6)
@@ -111,30 +111,6 @@ struct AlbumSongsTable: View {
             .listRowInsets(EdgeInsets())
     }
 
-    /// The album over its songs on a phone: a small cover, the title and year; tapping it opens the album.
-    private func albumHeader(_ album: Album) -> some View {
-        // Through `openWhenReady`, as every other tile: opened before its colours were known, the page kept the
-        // status bar it started with (white on a pale cover).
-        Button { stores.navigator.openWhenReady(.album(album.id)) { stores.navigator.openAlbum(album.id) } } label: {
-            HStack(spacing: 12) {
-                ArtworkView(albumID: album.id, cornerRadius: 6)
-                    .frame(width: 56, height: 56)
-                    .zoomSource(.album(album.id))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(album.title).font(.headline).lineLimit(2)
-                    if album.year > 0 {
-                        Text(String(album.year)).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // For the phone's UI test that checks Songs keeps its place after an album.
-        .accessibilityIdentifier("songs.album.\(album.title)")
-    }
-
     private func row(_ track: Track, play: @escaping () -> Void) -> some View {
         Button(action: play) {
             HStack(spacing: 10) {
@@ -158,5 +134,42 @@ struct AlbumSongsTable: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The album over its songs on a phone: a small cover, the title and year; tapping it opens the album.
+private struct PhoneAlbumHeader: View {
+    let album: Album
+    let stores: AlbumSongsTable.Stores
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var probe = FrameProbe()
+
+    var body: some View {
+        // Through `openWhenReady`, as every other tile: opened before its colours were known, the page kept the
+        // status bar it started with (white on a pale cover).
+        Button {
+            stores.navigator.openWhenReady(.album(album.id)) {
+                stores.hero.open(album.id, from: probe, cornerRadius: 6, navigator: stores.navigator, reduceMotion: reduceMotion)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                ArtworkView(albumID: album.id, cornerRadius: 6)
+                    .frame(width: 56, height: 56)
+                    .frameProbe(probe)
+                    .opacity(stores.hero.isReturning(to: album.id) ? 0 : 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(album.title).font(.headline).lineLimit(2)
+                    if album.year > 0 {
+                        Text(String(album.year)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // For the phone's UI test that checks Songs keeps its place after an album.
+        .accessibilityIdentifier("songs.album.\(album.title)")
+        .task(id: album.id) { stores.hero.registerTile(probe, for: album.id, cornerRadius: 6) }
     }
 }
