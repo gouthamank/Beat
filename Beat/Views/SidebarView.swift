@@ -51,7 +51,12 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        #if os(iOS)
+        // A bar, not an inset: rows scrolling under it get the scroll edge effect instead of showing through.
+        .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar }
+        #else
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        #endif
         #if os(iOS)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -149,6 +154,10 @@ struct SidebarView: View {
         .accessibilityIdentifier("sidebar.new")
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        #if os(iOS)
+        // The scroll edge effect covers the bar's height; extra room starts the fade above the label.
+        .padding(.top, 10)
+        #endif
         .dropDestination(for: String.self) { items, _ in
             guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
             return pages.move(id, into: nil)
