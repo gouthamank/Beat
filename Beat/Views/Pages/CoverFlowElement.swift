@@ -158,18 +158,15 @@ struct CoverFlowElement: View {
         }
         .onDisappear { watchScrolling(false) }
         #else
-        // Touch: a sideways drag over the stage flips covers as it goes, like the Mac's trackpad swipe; mostly
-        // vertical drags are left to the page.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                    swipe -= value.translation.width - dragged
-                    dragged = value.translation.width
-                    flipBySwipe()
-                }
-                .onEnded { _ in dragged = 0; swipe = 0 }
-        )
+        // Touch: a sideways drag over the stage flips covers as it goes, like the Mac's trackpad swipe.
+        .gesture(HorizontalPan { width in
+            swipe -= width - dragged
+            dragged = width
+            flipBySwipe()
+        } ended: {
+            dragged = 0
+            swipe = 0
+        })
         #endif
         // The zoom back from the album page lands on the centre cover.
         .task(id: albums[current].id) { hero.registerTile(probe, for: albums[current].id, cornerRadius: 6) }
