@@ -124,6 +124,8 @@ struct CoverFlowElement: View {
                     // same views into position; they never cross-fade.
                     cover(i, distance: i - current)
                         .frame(width: side, height: side)
+                        // Inside the cover's transforms, so it turns and scales with it; never changes the layout.
+                        .overlay(alignment: .top) { reflection(albums[i]).offset(y: side + 2) }
                         .brightness(place.brightness)
                         .scaleEffect(place.scale)
                         .rotation3DEffect(.degrees(place.rotation), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
@@ -170,6 +172,18 @@ struct CoverFlowElement: View {
         #endif
         // The zoom back from the album page lands on the centre cover.
         .task(id: albums[current].id) { hero.registerTile(probe, for: albums[current].id, cornerRadius: 6) }
+    }
+
+    /// The cover mirrored below it, fading out within the stage's space under the cover.
+    private func reflection(_ album: Album) -> some View {
+        ArtworkView(albumID: album.id, size: .thumbnail, cornerRadius: 6)
+            .frame(width: side, height: side)
+            .scaleEffect(x: 1, y: -1)
+            .mask {
+                LinearGradient(colors: [.black.opacity(0.3), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3))
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// A cover at `distance` from the centre. The same view structure at every distance (only values change),
