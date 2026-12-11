@@ -340,7 +340,8 @@ struct ArtViewerRequest: Equatable {
 }
 
 /// An album cover filling the window on a black backdrop, at its own proportions and full resolution.
-/// Grows out of the album page's header art and shrinks back into it. Click or Esc closes.
+/// Grows out of the album page's header art and shrinks back into it. Click or Esc closes; pinch or double-click
+/// zooms, and a zoomed cover drags around.
 struct ArtViewerOverlay: View {
     @Environment(AppNavigator.self) private var navigator
     @Environment(ArtworkCache.self) private var artwork
@@ -348,6 +349,17 @@ struct ArtViewerOverlay: View {
     @State private var shown: ArtViewerRequest?
     @State private var expanded = false
     @State private var image: PlatformImage?
+    @State private var zoom: CGFloat = 1
+    // Plain state, not `@GestureState`: that reset on its own, a frame apart from `zoom` taking the pinch over, and the
+    // cover shrank back and zoomed in again.
+    @State private var pinch: CGFloat = 1
+    /// Where the pinch started, in the viewer's coordinates: that spot of the cover stays under the fingers.
+    @State private var pinchAnchor: CGPoint?
+    @State private var pan = CGSize.zero
+    @State private var drag = CGSize.zero
+
+    private static let maxZoom: CGFloat = 5
+    private static let doubleTapZoom: CGFloat = 2.5
 
     var body: some View {
         GeometryReader { proxy in
@@ -355,15 +367,38 @@ struct ArtViewerOverlay: View {
                 let base = origin.windowRect?.origin ?? .zero
                 let source = request.from?.offsetBy(dx: -base.x, dy: -base.y) ?? Self.centred(side: 120, in: proxy.size)
                 let rect = expanded ? fitted(in: proxy.size) : source
+                let scale = min(max(zoom * pinch, 1), Self.maxZoom)
+                let anchorShift = shift(keeping: pinchAnchor, image: rect, growth: scale / zoom)
+                let offset = clamped(CGSize(width: pan.width + drag.width + anchorShift.width,
+                                            height: pan.height + drag.height + anchorShift.height),
+                                     scale: scale, image: rect.size, in: proxy.size)
                 ZStack(alignment: .topLeading) {
                     Color.black.opacity(expanded ? 0.9 : 0)
                     cover(request.albumID)
                         .frame(width: rect.width, height: rect.height)
                         .clipShape(RoundedRectangle(cornerRadius: expanded ? 6 : 12, style: .continuous))
                         .shadow(color: .black.opacity(0.5), radius: expanded ? 40 : 10, y: 10)
+                        .scaleEffect(scale)
+                        .offset(offset)
                         .offset(x: rect.minX, y: rect.minY)
                 }
                 .contentShape(Rectangle())
+                .gesture(MagnifyGesture()
+                    .onChanged { value in
+                        if pinchAnchor == nil { pinchAnchor = value.startLocation }
+                        pinch = value.magnification
+                    }
+                    .onEnded { _ in
+                        handOver { zoom = scale; pan = offset; pinch = 1; pinchAnchor = nil; drag = .zero }
+                        settle(zoom: scale, pan: offset, image: rect.size, in: proxy.size)
+                    })
+                .simultaneousGesture(DragGesture()
+                    .onChanged { drag = $0.translation }
+                    .onEnded { _ in handOver { pan = offset; drag = .zero } },
+                    isEnabled: zoom > 1)
+                .onTapGesture(count: 2, coordinateSpace: .local) { point in
+                    toggleZoom(at: point, image: rect, in: proxy.size)
+                }
                 .onTapGesture { navigator.artViewer = nil }
                 .overlay {
                     // Esc closes; invisible because the whole view already closes on click.
@@ -403,6 +438,44 @@ struct ArtViewerOverlay: View {
         return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
     }
 
+    /// Keeps a zoomed cover's edges from coming inside the window's, and a cover smaller than the window centred.
+    private func clamped(_ offset: CGSize, scale: CGFloat, image: CGSize, in container: CGSize) -> CGSize {
+        let limitX = max(0, (image.width * scale - container.width) / 2)
+        let limitY = max(0, (image.height * scale - container.height) / 2)
+        return CGSize(width: min(max(offset.width, -limitX), limitX), height: min(max(offset.height, -limitY), limitY))
+    }
+
+    /// How far to move the cover as it grows by `growth`, so the point under `anchor` stays there.
+    private func shift(keeping anchor: CGPoint?, image: CGRect, growth: CGFloat) -> CGSize {
+        guard let anchor else { return .zero }
+        let fromCentre = CGSize(width: anchor.x - (image.midX + pan.width), height: anchor.y - (image.midY + pan.height))
+        return CGSize(width: fromCentre.width * (1 - growth), height: fromCentre.height * (1 - growth))
+    }
+
+    /// Moves a finished gesture's amount into the resting values in one unanimated update, so nothing jumps.
+    private func handOver(_ body: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, body)
+    }
+
+    private func settle(zoom proposed: CGFloat, pan proposedPan: CGSize, image: CGSize, in container: CGSize) {
+        let next = min(max(proposed, 1), Self.maxZoom)
+        withAnimation(Motion.morphClose) {
+            zoom = next
+            pan = clamped(proposedPan, scale: next, image: image, in: container)
+        }
+    }
+
+    /// Zooms in on the tapped point, or back out.
+    private func toggleZoom(at point: CGPoint, image: CGRect, in container: CGSize) {
+        guard zoom == 1 else { return settle(zoom: 1, pan: .zero, image: image.size, in: container) }
+        // The tapped point stays under the finger: it moves away from the centre by (zoom - 1) times its distance.
+        let factor = -(Self.doubleTapZoom - 1)
+        let shift = CGSize(width: (point.x - image.midX) * factor, height: (point.y - image.midY) * factor)
+        settle(zoom: Self.doubleTapZoom, pan: shift, image: image.size, in: container)
+    }
+
     private static func centred(side: CGFloat, in size: CGSize) -> CGRect {
         CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
     }
@@ -412,6 +485,11 @@ struct ArtViewerOverlay: View {
             ?? artwork.cachedImage(album: request.albumID, size: .large)
             ?? artwork.cachedImage(album: request.albumID, size: .thumbnail)
         expanded = false
+        zoom = 1
+        pinch = 1
+        pinchAnchor = nil
+        pan = .zero
+        drag = .zero
         shown = request
         Task { @MainActor in
             withAnimation(Motion.morphOpen) { expanded = true }
@@ -425,6 +503,8 @@ struct ArtViewerOverlay: View {
     private func close() {
         withAnimation(Motion.morphClose) {
             expanded = false
+            zoom = 1
+            pan = .zero
         } completion: {
             if navigator.artViewer == nil {
                 shown = nil
