@@ -84,6 +84,7 @@ struct NowPlayingView: View {
     @Environment(PlaybackQueue.self) private var queue
     @Environment(AppNavigator.self) private var navigator
     @Environment(ArtworkCache.self) private var artwork
+    @Environment(LibraryStore.self) private var library
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.playbackAccent) private var playbackAccent
     @Environment(\.compactLayout) private var compact
@@ -119,9 +120,16 @@ struct NowPlayingView: View {
     /// previous. Which way a drag goes is decided by its first movement (`dragAxis`), so a pull down still closes.
     @State private var trackSwipe: CGFloat = 0
     @State private var dragAxis: Axis?
+    /// The cover, so the full-window viewer grows out of it and shrinks back into it.
+    @State private var coverProbe = FrameProbe()
 
     /// Lyrics or the visualizer showing while music plays: the screen shouldn't sleep (`keepScreenAwake`).
     private var watching: Bool { (showLyrics || visualizing) && queue.isPlaying }
+
+    private func showCover() {
+        guard let album = library.snapshot.albumsByID[track.albumID], library.snapshot.hasArtwork(album) else { return }
+        navigator.artViewer = ArtViewerRequest(albumID: album.id, from: coverProbe.windowRect)
+    }
 
     /// The cover's colours, unless the Plain appearance is chosen in Settings.
     private var palette: ArtworkPalette? { coverColours ? extracted : nil }
@@ -269,6 +277,8 @@ struct NowPlayingView: View {
                 // Not on a phone: there the ring crowds a small cover, and a tap meant for the screen set it off.
                 RadialCover(active: showRadial && !compact, colour: palette?.primary.color ?? playbackAccent) {
                     ArtworkView(source: shownSource ?? ArtworkSource(track), size: .large, cornerRadius: 16, framing: .original)
+                        .frameProbe(coverProbe)
+                        .onLongPressGesture { showCover() }
                         // From the outline: the cover scales with the music, and SwiftUI's `.shadow` would redraw.
                         .background(ShapeShadow(shape: RoundedRectangle(cornerRadius: 16, style: .continuous),
                                                 opacity: 0.35, radius: 30, y: 14))

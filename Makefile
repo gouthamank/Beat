@@ -81,9 +81,10 @@ mac-build: project ## Release build into build/
 # Release build, replace the installed copy, and relaunch it. Beat is quit politely first so it can
 # finish saving; the first run asks once to let Terminal control Beat.
 mac-install: mac-build ## Release build into /Applications, relaunched
-	@if pgrep -xq Beat; then \
-		osascript -e 'tell application "Beat" to quit'; \
-		while pgrep -xq Beat; do sleep 0.2; done; \
+	@# By path: a Simulator's Beat is a process named Beat too, never quits, and the wait hung.
+	@if pgrep -qf "^$(INSTALLED_APP)/Contents/MacOS/Beat"; then \
+		osascript -e 'tell application "$(INSTALLED_APP)" to quit'; \
+		while pgrep -qf "^$(INSTALLED_APP)/Contents/MacOS/Beat"; do sleep 0.2; done; \
 	fi
 	rm -rf "$(INSTALLED_APP)"
 	ditto "$(RELEASE_APP)" "$(INSTALLED_APP)"
