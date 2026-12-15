@@ -115,6 +115,8 @@ final class AppNavigator {
     var showingNowPlaying = false
     /// The now-playing bar's frame, read when Now Playing opens and closes so it can morph from and to it.
     @ObservationIgnored var barProbe: FrameProbe?
+    /// The bar's cover, which flies to and from Now Playing's cover as it opens and closes.
+    @ObservationIgnored var barCoverProbe: FrameProbe?
     /// The page column's frame in window coordinates (top-left origin), from `DetailColumnReader`, for the
     /// window's one now-playing bar. Nil until measured.
     var detailColumnFrame: CGRect?

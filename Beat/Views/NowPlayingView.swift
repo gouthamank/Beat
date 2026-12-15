@@ -3,31 +3,62 @@ import SwiftUI
 /// Hosts the full Now Playing view over the whole window, morphing it out of the now-playing bar and back.
 /// Lives on the split view, outside the navigation stack, because pushed pages cover the stack's overlays.
 struct NowPlayingOverlay: View {
+    static let barCoverRadius: CGFloat = 7
+    static let coverRadius: CGFloat = 16
+
     @Environment(AppNavigator.self) private var navigator
     @Environment(PlaybackQueue.self) private var queue
+    @Environment(ArtworkCache.self) private var artwork
     @State private var origin = FrameProbe()
+    @State private var coverProbe = FrameProbe()
     @State private var visible = false
     @State private var expanded = false
     /// The bar's frame in this overlay's coordinates, captured when opening and closing.
     @State private var barRect: CGRect?
+    /// The cover flying between the bar and Now Playing; nil when none flies (lyrics on a phone or the visualizer
+    /// hide Now Playing's cover, and then the morph runs alone).
+    @State private var flight: CoverFlight?
+    /// The flying cover is at Now Playing's end rather than the bar's.
+    @State private var landed = false
+    @State private var flightCount = 0
+
+    private struct CoverFlight {
+        let id: Int
+        let source: ArtworkSource
+        var bar: CGRect
+        let nowPlaying: CGRect
+    }
 
     var body: some View {
         GeometryReader { proxy in
-            if visible, let track = queue.current {
-                let full = CGRect(origin: .zero, size: proxy.size)
-                let rect = expanded ? full : (barRect ?? fallbackBar(in: proxy.size))
-                // Laid out at full size and revealed by the growing frame, so its layout never squashes.
-                NowPlayingView(track: track, contentOpacity: expanded ? 1 : 0)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("nowPlaying")
-                    .frame(width: full.width, height: full.height)
-                    .frame(width: rect.width, height: rect.height)
-                    .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : 24, style: .continuous))
-                    // From the outline: SwiftUI's `.shadow` shadowed all of Now Playing (lyrics, visualizer)
-                    // and redrew it with every frame they changed, even faded out once expanded.
-                    .background(ShapeShadow(shape: RoundedRectangle(cornerRadius: expanded ? 0 : 24, style: .continuous),
-                                            opacity: expanded ? 0 : 0.25, radius: 16, y: 6))
-                    .offset(x: rect.minX, y: rect.minY)
+            ZStack(alignment: .topLeading) {
+                if visible, let track = queue.current {
+                    let full = CGRect(origin: .zero, size: proxy.size)
+                    let rect = expanded ? full : (barRect ?? fallbackBar(in: proxy.size))
+                    // Laid out at full size and revealed by the growing frame, so its layout never squashes.
+                    NowPlayingView(track: track, contentOpacity: expanded ? 1 : 0, coverHidden: flight != nil,
+                                   coverProbe: coverProbe)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("nowPlaying")
+                        .frame(width: full.width, height: full.height)
+                        .frame(width: rect.width, height: rect.height)
+                        .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : 24, style: .continuous))
+                        // From the outline: SwiftUI's `.shadow` shadowed all of Now Playing (lyrics, visualizer)
+                        // and redrew it with every frame they changed, even faded out once expanded.
+                        .background(ShapeShadow(shape: RoundedRectangle(cornerRadius: expanded ? 0 : 24, style: .continuous),
+                                                opacity: expanded ? 0 : 0.25, radius: 16, y: 6))
+                        .offset(x: rect.minX, y: rect.minY)
+                }
+                if visible, let flight {
+                    let rect = landed ? flight.nowPlaying : flight.bar
+                    let radius = landed ? Self.coverRadius : Self.barCoverRadius
+                    flyingCover(flight.source)
+                        .frame(width: rect.width, height: rect.height)
+                        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                        .shadow(color: .black.opacity(landed ? 0.35 : 0.2), radius: landed ? 30 : 4, y: landed ? 14 : 2)
+                        .offset(x: rect.minX, y: rect.minY)
+                        .allowsHitTesting(false)
+                }
             }
         }
         .background { Color.clear.frameProbe(origin) }
@@ -41,34 +72,98 @@ struct NowPlayingOverlay: View {
         .onChange(of: queue.skippedPastEnd) { navigator.showingNowPlaying = false }
     }
 
+    /// The cached image straight away, so the flight never shows a placeholder.
+    @ViewBuilder
+    private func flyingCover(_ source: ArtworkSource) -> some View {
+        if let image = artwork.cachedImage(source, size: .large) ?? artwork.cachedImage(source, size: .thumbnail) {
+            Image(platformImage: image)
+                .resizable()
+                .scaledToFill()
+        } else {
+            ArtworkView(source: source, size: .large, cornerRadius: 0)
+        }
+    }
+
     private func open() {
-        guard queue.current != nil else {
+        guard let track = queue.current else {
             navigator.showingNowPlaying = false
             return
         }
         barRect = currentBarRect()
+        let size = origin.windowRect?.size
+        let reversing = visible && flight != nil
         expanded = false
         visible = true
-        // Grow on the next frame, so it starts from the bar rather than appearing full size.
         Task { @MainActor in
-            withAnimation(Motion.morphOpen) { expanded = true }
+            if reversing {
+                if let bar = local(navigator.barCoverProbe?.windowRect) { flight?.bar = bar }
+            } else if let found = await openingFlight(for: track, overlaySize: size) {
+                landed = false
+                flight = found
+                // On screen at the bar for a frame first: added and moved in one update, it would jump.
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            guard navigator.showingNowPlaying else { return }
+            let id = flight?.id
+            // Grows on a later frame than `visible`, so it starts from the bar rather than appearing full size.
+            withAnimation(Motion.morphOpen) {
+                expanded = true
+                landed = true
+            } completion: {
+                if navigator.showingNowPlaying, flight?.id == id { flight = nil }
+            }
         }
     }
 
     private func close() {
         barRect = currentBarRect()
-        withAnimation(Motion.morphClose) {
-            expanded = false
-        } completion: {
-            if !navigator.showingNowPlaying { visible = false }
+        if flight == nil, let track = queue.current,
+           let bar = local(navigator.barCoverProbe?.windowRect), let cover = local(coverProbe.windowRect) {
+            flightCount += 1
+            landed = true
+            flight = CoverFlight(id: flightCount, source: ArtworkSource(track), bar: bar, nowPlaying: cover)
+        }
+        let id = flight?.id
+        // A frame later, so a flight just added starts from Now Playing's cover.
+        Task { @MainActor in
+            guard !navigator.showingNowPlaying else { return }
+            withAnimation(Motion.morphClose) {
+                expanded = false
+                landed = false
+            } completion: {
+                guard !navigator.showingNowPlaying else { return }
+                visible = false
+                if flight?.id == id { flight = nil }
+            }
         }
     }
 
-    private func currentBarRect() -> CGRect? {
-        guard let bar = navigator.barProbe?.windowRect else { return nil }
-        let base = origin.windowRect?.origin ?? .zero
-        return bar.offsetBy(dx: -base.x, dy: -base.y)
+    /// Where the bar's cover is and where Now Playing's will be. Now Playing is laid out full size but centred
+    /// on the bar until it grows, so its cover's final place is the measured one shifted by that centring.
+    /// Waits a few frames for it to be laid out; none if its cover isn't shown.
+    private func openingFlight(for track: Track, overlaySize: CGSize?) async -> CoverFlight? {
+        guard let bar = local(navigator.barCoverProbe?.windowRect),
+              let size = overlaySize ?? origin.windowRect?.size else { return nil }
+        let card = barRect ?? fallbackBar(in: size)
+        for _ in 0..<4 {
+            try? await Task.sleep(for: .milliseconds(16))
+            guard navigator.showingNowPlaying else { return nil }
+            if let cover = local(coverProbe.windowRect) {
+                let final = cover.offsetBy(dx: size.width / 2 - card.midX, dy: size.height / 2 - card.midY)
+                flightCount += 1
+                return CoverFlight(id: flightCount, source: ArtworkSource(track), bar: bar, nowPlaying: final)
+            }
+        }
+        return nil
     }
+
+    private func local(_ windowRect: CGRect?) -> CGRect? {
+        guard let windowRect else { return nil }
+        let base = origin.windowRect?.origin ?? .zero
+        return windowRect.offsetBy(dx: -base.x, dy: -base.y)
+    }
+
+    private func currentBarRect() -> CGRect? { local(navigator.barProbe?.windowRect) }
 
     /// Where the bar usually is, if it couldn't be measured.
     private func fallbackBar(in size: CGSize) -> CGRect {
@@ -81,6 +176,9 @@ struct NowPlayingOverlay: View {
 struct NowPlayingView: View {
     let track: Track
     var contentOpacity: Double = 1
+    /// Hidden while its copy flies between the bar and here (`NowPlayingOverlay`).
+    var coverHidden = false
+    private let sharedCoverProbe: FrameProbe?
     @Environment(PlaybackQueue.self) private var queue
     @Environment(AppNavigator.self) private var navigator
     @Environment(ArtworkCache.self) private var artwork
@@ -121,7 +219,8 @@ struct NowPlayingView: View {
     @State private var trackSwipe: CGFloat = 0
     @State private var dragAxis: Axis?
     /// The cover, so the full-window viewer grows out of it and shrinks back into it.
-    @State private var coverProbe = FrameProbe()
+    @State private var ownCoverProbe = FrameProbe()
+    private var coverProbe: FrameProbe { sharedCoverProbe ?? ownCoverProbe }
 
     /// Lyrics or the visualizer showing while music plays: the screen shouldn't sleep (`keepScreenAwake`).
     private var watching: Bool { (showLyrics || visualizing) && queue.isPlaying }
@@ -137,9 +236,12 @@ struct NowPlayingView: View {
     private var primary: AnyShapeStyle { palette.map { AnyShapeStyle($0.primary.color) } ?? AnyShapeStyle(.primary) }
     private var secondary: AnyShapeStyle { palette.map { AnyShapeStyle($0.secondary.color) } ?? AnyShapeStyle(.secondary) }
 
-    init(track: Track, contentOpacity: Double = 1, defaults: UserDefaults = .standard) {
+    init(track: Track, contentOpacity: Double = 1, coverHidden: Bool = false, coverProbe: FrameProbe? = nil,
+         defaults: UserDefaults = .standard) {
         self.track = track
         self.contentOpacity = contentOpacity
+        self.coverHidden = coverHidden
+        self.sharedCoverProbe = coverProbe
         self.defaults = defaults
         _showLyrics = State(initialValue: defaults.bool(forKey: "nowPlaying.showLyrics"))
     }
@@ -276,12 +378,13 @@ struct NowPlayingView: View {
                 if !(compact && showLyrics) {
                 // Not on a phone: there the ring crowds a small cover, and a tap meant for the screen set it off.
                 RadialCover(active: showRadial && !compact, colour: palette?.primary.color ?? playbackAccent) {
-                    ArtworkView(source: shownSource ?? ArtworkSource(track), size: .large, cornerRadius: 16, framing: .original)
+                    ArtworkView(source: shownSource ?? ArtworkSource(track), size: .large, cornerRadius: NowPlayingOverlay.coverRadius, framing: .original)
                         .frameProbe(coverProbe)
                         .onLongPressGesture { showCover() }
                         // From the outline: the cover scales with the music, and SwiftUI's `.shadow` would redraw.
-                        .background(ShapeShadow(shape: RoundedRectangle(cornerRadius: 16, style: .continuous),
+                        .background(ShapeShadow(shape: RoundedRectangle(cornerRadius: NowPlayingOverlay.coverRadius, style: .continuous),
                                                 opacity: 0.35, radius: 30, y: 14))
+                        .opacity(coverHidden ? 0 : 1)
                 }
                 .animation(.easeInOut(duration: 0.3), value: showRadial)
                 .modifier(RadialToggle(isOn: $showRadial, enabled: !compact))

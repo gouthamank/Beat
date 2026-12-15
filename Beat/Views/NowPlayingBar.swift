@@ -12,6 +12,7 @@ struct NowPlayingBar: View {
     /// The screen's bottom safe area (an iPhone's home indicator), which the window overlay ignores.
     var bottomInset: CGFloat = 0
     @State private var probe = FrameProbe()
+    @State private var coverProbe = FrameProbe()
     /// How far the bar has lifted while being dragged up: a hint that the drag is noticed, not tracking.
     @State private var lift: CGFloat = 0
     /// The playing file's tracklist, when its timed lyrics are one (a DJ mix).
@@ -50,7 +51,10 @@ struct NowPlayingBar: View {
             .frame(maxWidth: 880)
             .padding(.horizontal, compact ? 12 : 20)
             .padding(.bottom, (compact ? 8 : 14) + bottomInset)
-            .onAppear { navigator.barProbe = probe }
+            .onAppear {
+                navigator.barProbe = probe
+                navigator.barCoverProbe = coverProbe
+            }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -62,7 +66,7 @@ struct NowPlayingBar: View {
         if compact {
             HStack(spacing: 6) {
                 Button(action: open) {
-                    TrackSummary(track: track)
+                    TrackSummary(track: track, coverProbe: coverProbe)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                         .gesture(openGesture)
@@ -89,7 +93,7 @@ struct NowPlayingBar: View {
                 // A button so Tab reaches it and Space opens Now Playing; mouse clicks and drags on it go to
                 // the bar's gesture, like everywhere else on the bar.
                 Button(action: open) {
-                    TrackSummary(track: track)
+                    TrackSummary(track: track, coverProbe: coverProbe)
                         .frame(width: 210, alignment: .leading)
                         .contentShape(Rectangle())
                         .gesture(openGesture)
@@ -107,6 +111,7 @@ struct NowPlayingBar: View {
 
     private func open() {
         navigator.barProbe = probe
+        navigator.barCoverProbe = coverProbe
         navigator.showingNowPlaying = true
     }
 
@@ -214,11 +219,13 @@ private struct NowPlayingBarSpace: ViewModifier {
 
 private struct TrackSummary: View {
     let track: Track
+    let coverProbe: FrameProbe
 
     var body: some View {
         HStack(spacing: 10) {
-            ArtworkView(track: track, cornerRadius: 7)
+            ArtworkView(track: track, cornerRadius: NowPlayingOverlay.barCoverRadius)
                 .frame(width: 46, height: 46)
+                .frameProbe(coverProbe)
                 .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
