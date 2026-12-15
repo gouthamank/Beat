@@ -314,7 +314,8 @@ private struct CoverFlowPlaceholder: View {
     var body: some View {
         VStack(spacing: 14) {
             ZStack {
-                ForEach(-2...2, id: \.self) { d in
+                // Loaded, the first album is in front with nothing to its left.
+                ForEach(0...CoverFlowGeometry.reach, id: \.self) { d in
                     let place = CoverFlowGeometry.place(distance: d, side: side, spread: spread)
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(.quaternary)
@@ -327,6 +328,7 @@ private struct CoverFlowPlaceholder: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: CoverFlowGeometry.stageHeight(side: side))
+            .mask { Rectangle().padding(.vertical, -side) }
             VStack(spacing: 2) {
                 Text(verbatim: " ").font(.callout.weight(.semibold))
                 Text(verbatim: " ").font(.caption)
