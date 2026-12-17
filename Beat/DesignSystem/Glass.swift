@@ -19,6 +19,7 @@ extension View {
                 }
                 .overlay(shape.stroke(Color.white.opacity(0.14), lineWidth: 0.5))
                 .background(ShapeShadow(shape: shape, opacity: 0.18, radius: 12, y: 4))
+                .modifier(PressBounce(enabled: interactive))
         }
     }
 
@@ -28,6 +29,23 @@ extension View {
             if prominent { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
         } else {
             if prominent { self.buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
+        }
+    }
+}
+
+/// Interactive glass's press response, approximated where there's no Liquid Glass: a slight shrink that springs back.
+private struct PressBounce: ViewModifier {
+    let enabled: Bool
+    @GestureState private var pressed = false
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .scaleEffect(pressed ? 0.97 : 1)
+                .animation(.spring(duration: 0.3, bounce: 0.5), value: pressed)
+                .simultaneousGesture(DragGesture(minimumDistance: 0).updating($pressed) { _, state, _ in state = true })
+        } else {
+            content
         }
     }
 }

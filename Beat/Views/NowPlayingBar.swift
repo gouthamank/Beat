@@ -45,7 +45,7 @@ struct NowPlayingBar: View {
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .gesture(openGesture)
                 .help("Show Now Playing")
-                .beatGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .beatGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous), interactive: true)
             }
             .offset(y: lift)
             .frame(maxWidth: 880)
