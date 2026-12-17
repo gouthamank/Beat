@@ -133,13 +133,14 @@ struct RootView: View {
             detail
                 .nowPlayingBarSpace()
                 .sidebarDrawerButton()
+                .quickOpenButton()
                 .navigationDestination(for: Route.self) { route in
                     // Pushed pages are hosted separately and set the window's minimum themselves: without
                     // their own, an album page let the window shrink below the page underneath, which
                     // then overflowed the column and shifted everything sideways.
                     // Opaque, toolbar included: after an album page was pushed over a genre or See All grid and
                     // popped, the page underneath showed through the grid, which draws no background itself.
-                    destination(route).nowPlayingBarSpace().frame(minWidth: pageColumnMinWidth)
+                    destination(route).zoomDestination(route).quickOpenButton(!route.isCoverPage).nowPlayingBarSpace().frame(minWidth: pageColumnMinWidth)
                         .background(Color.windowBackground.ignoresSafeArea())
                 }
         }
@@ -155,6 +156,9 @@ struct RootView: View {
     /// long for the compiler to type-check in reasonable time.
     private var splitView: some View {
         columns
+        // Around the split view, not the page stack: on iPad a pushed page takes its environment from outside the
+        // split view, so a namespace set on the stack reached the tiles but not the pages, which slid in unzoomed.
+        .zoomTransitions()
         // One bar for the window, above pushed pages. Before `.disabled`, so it's disabled with the rest of the
         // window behind full-window views, and before the overlays that must draw over it.
         .overlay { WindowNowPlayingBar() }

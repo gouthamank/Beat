@@ -47,7 +47,7 @@ struct PageView: View {
             }
             .navigationTitle(node.name)
             .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
+                PageActions {
                     Button("Add Element", systemImage: "plus") { navigator.newElement(on: pageID, customFields: pages.customFields) }
                         .accessibilityIdentifier("page.addElement")
                     Toggle(isOn: $editing.animation(.snappy)) {
@@ -85,8 +85,8 @@ struct ElementDetailView: View {
                 if let result = pages.results[element.id] {
                     content(element.filter.name, result)
                         .toolbar {
-                            PlayShuffleToolbar(tracks: result.tracks)
-                            ToolbarItem(placement: .primaryAction) {
+                            PageActions {
+                                PlayShuffleButtons(tracks: result.tracks)
                                 Button("Edit", systemImage: "slider.horizontal.3") { navigator.edit(element, on: route.pageID) }
                                     .help("Edit Element")
                             }

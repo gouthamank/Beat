@@ -24,6 +24,14 @@ extension View {
     /// view, where it was before the platform split.
     func windowAppearance() -> some View { modifier(WindowAppearance()) }
 
+    /// The Mac flies covers itself (`HeroTransition`); these are for iPad and iPhone's zoom transition.
+    /// The Mac opens Quick Open with ⌘K.
+    func quickOpenButton(_ shown: Bool = true) -> some View { self }
+
+    func zoomTransitions() -> some View { self }
+    func zoomSource(_ subject: HeroSubject?) -> some View { self }
+    func zoomDestination(_ route: Route) -> some View { self }
+
     /// The sidebar is always a column on the Mac.
     func sidebarDrawer<Sidebar: View>(@ViewBuilder sidebar: @escaping () -> Sidebar) -> some View { self }
 

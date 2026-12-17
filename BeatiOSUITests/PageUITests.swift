@@ -14,7 +14,8 @@ final class PageUITests: BeatiOSUITestCase {
         waitFor("nameSheet.name").typeText("Road Trip")
         tap("nameSheet.save")
 
-        waitFor("page.addElement")
+        // On a phone Add Element is in the page's "…" menu.
+        waitFor("page.actions")
         // Closed, the drawer's sidebar leaves the window (its navigation stack would answer for the status bar).
         XCTAssertTrue(element("sidebar.page.Road Trip").waitForNonExistence(timeout: 5), "the drawer closed over the new page")
         tap("sidebar.open")

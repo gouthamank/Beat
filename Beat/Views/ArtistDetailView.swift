@@ -17,6 +17,7 @@ struct ArtistDetailView: View {
     @Environment(HeroTransition.self) private var hero
     @Environment(ArtistImages.self) private var artistImages: ArtistImages?
     @AppStorage(ArtistInfoSettings.onlineKey) private var infoOnline = false
+    @AppStorage(AlbumGridSpacing.key) private var gridSpacing = AlbumGridSpacing.regular
     /// Album section sort orders, shared by every artist page.
     @AppStorage(ArtistSorts.storageKey) private var sortsData: Data?
     @Environment(PageStore.self) private var pages
@@ -211,12 +212,15 @@ struct ArtistDetailView: View {
                     sortsData = updated.encoded()
                 }
             } content: {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 220), spacing: 22)], spacing: 26) {
+                // Negative when tight: the grid reaches past the page's margin, nearer the screen's edges.
+                let edge = gridSpacing.edge(page: coverPageMargin(compact)) - coverPageMargin(compact)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 220), spacing: gridSpacing.gap)], spacing: gridSpacing.rowGap) {
                     ForEach(Array(albums.enumerated()), id: \.element.id) { i, album in
                         AlbumTile(album: album, showsArtist: showsArtist).keyboardGridItem(i)
                     }
                 }
-                .keyboardGrid(count: albums.count, layout: .adaptive(minimum: 160, spacing: 22, inset: 0), id: { albums[$0].id })
+                .padding(.horizontal, edge)
+                .keyboardGrid(count: albums.count, layout: .adaptive(minimum: 160, spacing: gridSpacing.gap, inset: edge), id: { albums[$0].id })
             }
         }
     }

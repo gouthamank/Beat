@@ -33,6 +33,7 @@ struct Caption: View {
 struct GeneralSettings: View {
     @AppStorage("appearance.coverColours") private var coverColours = true
     @AppStorage(SidebarTint.key) private var sidebarTint = SidebarTint.full.rawValue
+    @AppStorage(AlbumGridSpacing.key) private var gridSpacing = AlbumGridSpacing.regular
     @AppStorage(LibraryPage.hiddenKey) private var hiddenLibraryPages = ""
     @AppStorage(QuickOpenSongAction.key) private var quickOpenSong = QuickOpenSongAction.album
     @AppStorage(QuickOpenAlbumAction.key) private var quickOpenAlbum = QuickOpenAlbumAction.open
@@ -53,6 +54,11 @@ struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(!coverColours)
+                Picker("Album grids", selection: $gridSpacing) {
+                    ForEach(AlbumGridSpacing.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Caption("Space around and between albums in Library ▸ Albums, genres, See All and artist pages. Page elements set their own spacing.")
             }
 
             Section("Library") {
@@ -93,7 +99,7 @@ struct GeneralSettings: View {
         #if os(macOS)
         "Find albums, artists, genres, songs and pages with ⌘K."
         #else
-        "Find albums, artists, genres, songs and pages with the search button at the top of the sidebar."
+        "Find albums, artists, genres, songs and pages with the search button at the top of every page."
         #endif
     }
 

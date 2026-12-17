@@ -117,6 +117,7 @@ struct CoverFlowElement: View {
                 Color.clear
                     .frame(width: side * centreScale, height: side * centreScale)
                     .frameProbe(probe)
+                    .zoomSource(albums.indices.contains(current) ? .album(albums[current].id) : nil)
                     .allowsHitTesting(false)
                 ForEach(max(0, current - CoverFlowGeometry.drawReach)...min(albums.count - 1, current + CoverFlowGeometry.drawReach), id: \.self) { i in
                     let place = CoverFlowGeometry.place(distance: i - current, side: side, spread: spread)

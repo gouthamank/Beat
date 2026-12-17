@@ -10,16 +10,29 @@ struct ArtistGridView: View {
     var memory: SidebarItem?
     @State private var localSearch = ""
     @State private var scrolling = ScrollActivity()
+    @AppStorage(Self.listKey) private var showsList = false
     @Environment(AppNavigator.self) private var navigator
+
+    nonisolated static let listKey = "artists.list"
+
+    /// Tiles, or rows that sit side by side where there's room.
+    private var layout: (minimum: CGFloat, maximum: CGFloat, spacing: CGFloat, rowSpacing: CGFloat) {
+        showsList ? (280, .infinity, 16, 2) : (130, 170, 22, 26)
+    }
 
     var body: some View {
         let searchText = navigator.search(memory, else: $localSearch)
         let search = searchText.wrappedValue
         let visible = search.isEmpty ? artists : artists.filter { $0.name.localizedCaseInsensitiveContains(search) }
+        let layout = layout
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 170), spacing: 22)], spacing: 26) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: layout.minimum, maximum: layout.maximum), spacing: layout.spacing)],
+                      spacing: layout.rowSpacing) {
                 ForEach(Array(visible.enumerated()), id: \.element.id) { i, artist in
-                    ArtistTile(artist: artist).keyboardGridItem(i)
+                    Group {
+                        if showsList { ArtistListCell(artist: artist) } else { ArtistTile(artist: artist) }
+                    }
+                    .keyboardGridItem(i)
                 }
             }
             .padding(pageInset)
@@ -27,7 +40,17 @@ struct ArtistGridView: View {
         }
         .tracksScrolling(scrolling)
         .remembersScroll(memory)
-        .keyboardGrid(count: visible.count, layout: .adaptive(minimum: 130, spacing: 22, inset: pageInset), id: { visible[$0].id })
+        .keyboardGrid(count: visible.count, layout: .adaptive(minimum: layout.minimum, spacing: layout.spacing, inset: pageInset),
+                      id: { visible[$0].id })
+        .toolbar {
+            // Library ▸ Artists only: a See All already has its own actions, and a second menu would sit beside them.
+            if memory != nil {
+                PageActions {
+                    Toggle(isOn: $showsList) { Label("List", systemImage: "list.bullet") }
+                        .help(showsList ? "Show as Grid" : "Show as List")
+                }
+            }
+        }
         .navigationTitle(title)
         .pageSubtitle(artists.count.counted("artist") + artists.reduce(0) { $0 + $1.fileSize }.fileSizeSuffix)
         .searchable(text: searchText, placement: .page, prompt: "Artists")
@@ -56,6 +79,7 @@ struct ArtistTile: View {
         VStack(spacing: 8) {
             ArtistArtwork(albumIDs: artist.albumIDsNewestFirst, artistID: artist.id)
                 .background { if needsProbe { Color.clear.frameProbe(probe) } }
+                .zoomSource(.artist(artist.id))
                 .keyboardHighlight(gridItem.highlighted, cornerRadius: 10)
                 .opacity(hero.isReturning(to: .artist(artist.id)) ? 0 : 1)
                 .background(ShapeShadow(shape: RoundedRectangle(cornerRadius: 10, style: .continuous),
@@ -171,7 +195,7 @@ struct GenreDetailView: View {
     var body: some View {
         if let genre = library.snapshot.genresByID[genreID] {
             AlbumGridView(title: genre.name, albums: genre.albumIDs.compactMap { library.snapshot.albumsByID[$0] })
-                .toolbar { PlayShuffleToolbar(tracks: library.snapshot.tracks(of: genre)) }
+                .toolbar { PageActions { PlayShuffleButtons(tracks: library.snapshot.tracks(of: genre)) } }
         } else {
             ContentUnavailableView("Genre Not Found", systemImage: "guitars")
         }
@@ -180,16 +204,32 @@ struct GenreDetailView: View {
 
 // MARK: Shared
 
-struct PlayShuffleToolbar: ToolbarContent {
+/// A page's actions: buttons where there's room, one "…" menu at phone widths, beside the page's search button
+/// (`quickOpenButton`). One per page, so a page never shows two menus.
+struct PageActions<Actions: View>: ToolbarContent {
+    @ViewBuilder let actions: () -> Actions
+    @Environment(\.compactLayout) private var compact
+
+    var body: some ToolbarContent {
+        if compact {
+            ToolbarItem(placement: .primaryAction) {
+                Menu { actions() } label: { Label("More", systemImage: "ellipsis") }
+                    .accessibilityIdentifier("page.actions")
+            }
+        } else {
+            ToolbarItemGroup(placement: .primaryAction) { actions() }
+        }
+    }
+}
+
+struct PlayShuffleButtons: View {
     let tracks: [Track]
     @Environment(PlaybackQueue.self) private var queue
 
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button("Play", systemImage: "play.fill") { queue.play(tracks) }
-                .disabled(tracks.isEmpty)
-            Button("Shuffle", systemImage: "shuffle") { queue.play(tracks, shuffled: true) }
-                .disabled(tracks.isEmpty)
-        }
+    var body: some View {
+        Button("Play", systemImage: "play.fill") { queue.play(tracks) }
+            .disabled(tracks.isEmpty)
+        Button("Shuffle", systemImage: "shuffle") { queue.play(tracks, shuffled: true) }
+            .disabled(tracks.isEmpty)
     }
 }

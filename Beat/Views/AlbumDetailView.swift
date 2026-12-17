@@ -104,6 +104,11 @@ extension View {
                     .environment(\.colorScheme, scheme)
             }
             .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) {
+                QuickOpenToolbarButton()
+                    .environment(\.colorScheme, scheme)
+                    .tint(scheme == .dark ? Color.white : Color.black)
+            }
             #endif
         }
         #if os(iOS)
@@ -302,10 +307,12 @@ struct WindowAlignedAlbumBackground: View {
     @State private var probe = FrameProbe()
     @State private var origin: CGPoint?
     @State private var window: CGSize?
+    /// A phone has no column beside the page to carry the blur on into, so it fills the page as laid out.
+    @Environment(\.compactLayout) private var compact
 
     var body: some View {
         GeometryReader { proxy in
-            if let origin, let window {
+            if !compact, let origin, let window {
                 AlbumBackground(albumID: albumID, palette: palette)
                     .frame(width: window.width, height: window.height)
                     .offset(x: -origin.x, y: -origin.y)
@@ -319,7 +326,17 @@ struct WindowAlignedAlbumBackground: View {
         // Moving matters as much as resizing: the artist info sidebar slides in and out, shifting the
         // slices beside it without always changing their size.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in remeasure() }
-        .task { remeasure() }
+        .task {
+            remeasure()
+            #if os(iOS)
+            // The zoom transition moves and scales the page without a layout change, so a measurement taken while it
+            // ran stayed, leaving a strip of the page uncovered. Measure again once it has settled.
+            for _ in 0..<4 {
+                try? await Task.sleep(for: .seconds(0.3))
+                measure()
+            }
+            #endif
+        }
     }
 
     /// Measures now, and again once the window has laid out the change; the probe's AppKit frame can
@@ -695,12 +712,15 @@ struct TrackContextMenu: View {
 }
 
 /// The cover pages' margins: narrower on a phone, where 28 pt a side took a seventh of the screen.
+/// Album and artist pages' side margins.
+func coverPageMargin(_ compact: Bool) -> CGFloat { compact ? 16 : 28 }
+
 private struct CoverPageContentPadding: ViewModifier {
     @Environment(\.compactLayout) private var compact
 
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, compact ? 16 : 28)
+            .padding(.horizontal, coverPageMargin(compact))
             .padding(.bottom, 28)
             .padding(.top, 16)
     }

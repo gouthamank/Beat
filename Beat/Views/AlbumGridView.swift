@@ -1,5 +1,47 @@
 import SwiftUI
 
+/// How tightly the album grids outside page elements sit: Library ▸ Albums, genres, See All and an artist's albums.
+/// Elements have their own spacing in their appearance.
+enum AlbumGridSpacing: String, CaseIterable {
+    case tight, regular, roomy
+
+    static let key = "appearance.albumGridSpacing"
+
+    var title: String {
+        switch self {
+        case .tight: "Tight"
+        case .regular: "Regular"
+        case .roomy: "Roomy"
+        }
+    }
+
+    var gap: CGFloat {
+        switch self {
+        case .tight: 6
+        case .regular: 22
+        case .roomy: 30
+        }
+    }
+
+    /// Between rows, under each tile's title and year.
+    var rowGap: CGFloat {
+        switch self {
+        case .tight: 12
+        case .regular: 26
+        case .roomy: 34
+        }
+    }
+
+    /// The grid's edges, given the page's usual margin.
+    func edge(page: CGFloat) -> CGFloat {
+        switch self {
+        case .tight: 6
+        case .regular: page
+        case .roomy: page + 12
+        }
+    }
+}
+
 struct AlbumGridView: View {
     @Environment(\.pageInset) private var pageInset
     let title: String
@@ -9,7 +51,8 @@ struct AlbumGridView: View {
 
     @State private var localSearch = ""
     @State private var scrolling = ScrollActivity()
-    private static let tile = (minimum: 160.0, spacing: 22.0)
+    @AppStorage(AlbumGridSpacing.key) private var spacing = AlbumGridSpacing.regular
+    private static let tileMinimum = 160.0
     @Environment(LibraryStore.self) private var library
     @Environment(AppNavigator.self) private var navigator
 
@@ -19,19 +62,20 @@ struct AlbumGridView: View {
 
     var body: some View {
         let shown = visible
+        let edge = spacing.edge(page: pageInset)
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tile.minimum, maximum: 220), spacing: Self.tile.spacing)], spacing: 26) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimum, maximum: 220), spacing: spacing.gap)], spacing: spacing.rowGap) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, album in
                     AlbumTile(album: album).keyboardGridItem(i)
                 }
             }
-            .padding(pageInset)
+            .padding(edge)
             .pausesPointerWhileScrolling(scrolling)
         }
         .tracksScrolling(scrolling)
         .remembersScroll(memory)
         // Outside the scroll modifiers: it wraps the scroll view in a reader.
-        .keyboardGrid(count: shown.count, layout: .adaptive(minimum: Self.tile.minimum, spacing: Self.tile.spacing, inset: pageInset),
+        .keyboardGrid(count: shown.count, layout: .adaptive(minimum: Self.tileMinimum, spacing: spacing.gap, inset: edge),
                       id: { shown[$0].id })
         .navigationTitle(title)
         .pageSubtitle(albums.count.counted("album") + albums.reduce(0) { $0 + $1.fileSize }.fileSizeSuffix)
@@ -66,6 +110,7 @@ struct AlbumTile: View {
         VStack(alignment: .leading, spacing: 6) {
             ArtworkView(albumID: album.id, cornerRadius: 10)
                 .background { if needsProbe { Color.clear.frameProbe(probe) } }
+                .zoomSource(.album(album.id))
                 .keyboardHighlight(gridItem.highlighted, cornerRadius: 10)
                 .opacity(hero.isReturning(to: album.id) ? 0 : 1)
                 // Drawn from the outline: SwiftUI's `.shadow` was redrawn for every tile on every scrolled frame.

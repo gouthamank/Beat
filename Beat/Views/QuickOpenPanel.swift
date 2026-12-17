@@ -139,12 +139,19 @@ struct QuickOpenOverlay: View {
         .accessibilityIdentifier("quickOpen")
     }
 
+    // A phone's field is too narrow for the full list.
+    #if os(macOS)
+    private static let prompt = "Pages, albums, artists, genres and songs"
+    #else
+    private static let prompt = "Search"
+    #endif
+
     private var field: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .font(.title3)
                 .foregroundStyle(.secondary)
-            TextField("Pages, albums, artists, genres and songs", text: $model.query)
+            TextField(Self.prompt, text: $model.query)
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .focused($fieldFocused)

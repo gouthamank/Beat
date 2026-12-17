@@ -14,6 +14,7 @@ struct SettingsArchive: Codable {
     static let preferenceKeys = [
         "appearance.coverColours",
         SidebarTint.key,
+        AlbumGridSpacing.key,
         "lyrics.online",
         ArtistInfoSettings.onlineKey,
         LastFMSettings.enabledKey,
@@ -26,6 +27,7 @@ struct SettingsArchive: Codable {
         SongColumnWidths.key,
         "songs.albumArtWidth",
         "albums.artistList",
+        ArtistGridView.listKey,
         "visualizer.style",
         "nowPlaying.showLyrics",
         "nowPlaying.radial",

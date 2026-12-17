@@ -25,11 +25,11 @@ struct SongsTableView: View {
             .navigationTitle(title)
             .pageSubtitle(SongsSummary.text(model.rows))
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                PageActions {
                     Toggle(isOn: $showCovers) { Label("Covers", systemImage: "photo") }
                         .help(showCovers ? "Hide Covers" : "Show Covers")
+                    PlayShuffleButtons(tracks: model.rows)
                 }
-                PlayShuffleToolbar(tracks: model.rows)
             }
             .searchable(text: $search, placement: .page, prompt: "Songs")
             .autocorrectionDisabled()
@@ -345,7 +345,7 @@ struct AlbumSongsView: View {
             // iPad and iPhone list songs without the optional columns, so there's nothing to choose.
             ToolbarItem(placement: .primaryAction) { columnsMenu }
             #endif
-            PlayShuffleToolbar(tracks: model.playOrder)
+            PageActions { PlayShuffleButtons(tracks: model.playOrder) }
         }
         .searchable(text: navigator.search(.songs, else: .constant("")), placement: .page, prompt: "Songs")
         .autocorrectionDisabled()
