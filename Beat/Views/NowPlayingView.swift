@@ -13,6 +13,9 @@ struct NowPlayingOverlay: View {
     @State private var coverProbe = FrameProbe()
     @State private var visible = false
     @State private var expanded = false
+    /// False while it waits over the bar to start growing: its colours and backdrop usually haven't loaded by then, and
+    /// the bare background showed as a black bar.
+    @State private var growing = false
     /// The bar's frame in this overlay's coordinates, captured when opening and closing.
     @State private var barRect: CGRect?
     /// The cover flying between the bar and Now Playing; nil when none flies (lyrics on a phone or the visualizer
@@ -48,6 +51,7 @@ struct NowPlayingOverlay: View {
                         .background(ShapeShadow(shape: RoundedRectangle(cornerRadius: expanded ? 0 : 24, style: .continuous),
                                                 opacity: expanded ? 0 : 0.25, radius: 16, y: 6))
                         .offset(x: rect.minX, y: rect.minY)
+                        .opacity(growing ? 1 : 0)
                 }
                 if visible, let flight {
                     let rect = landed ? flight.nowPlaying : flight.bar
@@ -92,6 +96,7 @@ struct NowPlayingOverlay: View {
         barRect = currentBarRect()
         let size = origin.windowRect?.size
         let reversing = visible && flight != nil
+        if !visible { growing = false }
         expanded = false
         visible = true
         Task { @MainActor in
@@ -105,6 +110,7 @@ struct NowPlayingOverlay: View {
             }
             guard navigator.showingNowPlaying else { return }
             let id = flight?.id
+            withAnimation(.easeOut(duration: 0.15)) { growing = true }
             // Grows on a later frame than `visible`, so it starts from the bar rather than appearing full size.
             withAnimation(Motion.morphOpen) {
                 expanded = true
